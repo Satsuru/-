@@ -8,3 +8,7 @@ CREATE TABLE notification.notifications (
     status VARCHAR(20) NOT NULL,
     created_at TIMESTAMP NOT NULL
 );
+
+CREATE TABLE notification.processed_events (
+    event_id VARCHAR(64) PRIMARY KEY
+);

@@ -51,18 +51,25 @@ public class BookingService implements ApplicationRunner {
         return repository.find(id).orElseThrow(() -> new Failures.NotFoundException("Бронь не найдена"));
     }
 
-    public Api.BookingView pay(long userId, long bookingId) {
+    public void preparePay(long userId, long bookingId) {
         String status = require(bookingId, userId);
         if ("CREATED".equals(status) && repository.holdExpired(bookingId, LocalDateTime.now())) {
-            repository.setStatus(bookingId, "CANCELLED");
             throw new Failures.HoldExpiredException(bookingId);
         }
         BookingRules.checkPay(status);
+    }
+
+    public Api.BookingView markPaid(long userId, long bookingId) {
         repository.setStatus(bookingId, "PAID");
         return repository.get(bookingId, userId).orElseThrow(() -> new Failures.NotFoundException("Бронь не найдена"));
     }
 
-    public Api.BookingView cancel(long actorId, boolean staff, long bookingId) {
+    public Api.BookingView pay(long userId, long bookingId) {
+        preparePay(userId, bookingId);
+        return markPaid(userId, bookingId);
+    }
+
+    public Api.BookingView prepareCancel(long actorId, boolean staff, long bookingId) {
         Api.BookingView row = staff
                 ? repository.find(bookingId).orElse(null)
                 : repository.get(bookingId, actorId).orElse(null);
@@ -70,7 +77,19 @@ public class BookingService implements ApplicationRunner {
             throw new Failures.NotFoundException("Бронь не найдена");
         }
         BookingRules.checkCancel(row.status());
+        return row;
+    }
+
+    public Api.BookingView markCancelled(long bookingId) {
         repository.setStatus(bookingId, "CANCELLED");
+        return repository.find(bookingId).orElseThrow(() -> new Failures.NotFoundException("Бронь не найдена"));
+    }
+
+    public long owner(long bookingId) {
+        return repository.owner(bookingId);
+    }
+
+    public Api.BookingView view(long bookingId) {
         return repository.find(bookingId).orElseThrow(() -> new Failures.NotFoundException("Бронь не найдена"));
     }
 
@@ -78,8 +97,8 @@ public class BookingService implements ApplicationRunner {
         repository.cancelIfCreated(bookingId);
     }
 
-    public List<Long> expireOverdue() {
-        return repository.expireOverdue(LocalDateTime.now());
+    public List<Long> overdue() {
+        return repository.overdue(LocalDateTime.now());
     }
 
     private String require(long bookingId, long userId) {

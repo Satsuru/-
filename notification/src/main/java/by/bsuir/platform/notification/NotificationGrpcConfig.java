@@ -14,8 +14,10 @@ class NotificationGrpcConfig {
     private static final Logger log = LoggerFactory.getLogger(NotificationGrpcConfig.class);
 
     @Bean(destroyMethod = "shutdown")
-    Server notificationGrpcServer(NotificationService notifications, @Value("${grpc.server.port:9087}") int port) {
-        Server server = Rpc.start(port, new NotificationGrpcService(notifications));
+    Server notificationGrpcServer(NotificationService notifications,
+                                  @Value("${grpc.server.port:9087}") int port,
+                                  @Value("${platform.internal.token}") String token) {
+        Server server = Rpc.start(port, new NotificationGrpcService(notifications), token);
         log.info("Notification gRPC {}", server.getPort());
         return server;
     }

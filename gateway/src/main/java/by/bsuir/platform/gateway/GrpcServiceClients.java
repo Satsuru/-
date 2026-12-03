@@ -24,6 +24,7 @@ import by.bsuir.platform.contracts.grpc.PricingApiGrpc;
 import by.bsuir.platform.contracts.grpc.RoomStayRequest;
 import by.bsuir.platform.contracts.grpc.SearchRequest;
 import by.bsuir.platform.contracts.grpc.UserRequest;
+import by.bsuir.platform.contracts.grpc.ViewRequest;
 import io.grpc.ManagedChannel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,40 +39,46 @@ import java.util.Optional;
 @Configuration
 public class GrpcServiceClients {
 
+    private final String token;
+
+    public GrpcServiceClients(@Value("${platform.internal.token}") String token) {
+        this.token = token;
+    }
+
     @Bean(name = "catalogChannel", destroyMethod = "shutdown")
     ManagedChannel catalogChannel(@Value("${services.catalog.host:127.0.0.1}") String host,
                                   @Value("${services.catalog.port:9082}") int port) {
-        return Rpc.channel(host, port);
+        return Rpc.channel(host, port, token);
     }
 
     @Bean(name = "pricingChannel", destroyMethod = "shutdown")
     ManagedChannel pricingChannel(@Value("${services.pricing.host:127.0.0.1}") String host,
                                   @Value("${services.pricing.port:9083}") int port) {
-        return Rpc.channel(host, port);
+        return Rpc.channel(host, port, token);
     }
 
     @Bean(name = "bookingChannel", destroyMethod = "shutdown")
     ManagedChannel bookingChannel(@Value("${services.booking.host:127.0.0.1}") String host,
                                   @Value("${services.booking.port:9084}") int port) {
-        return Rpc.channel(host, port);
+        return Rpc.channel(host, port, token);
     }
 
     @Bean(name = "notificationChannel", destroyMethod = "shutdown")
     ManagedChannel notificationChannel(@Value("${services.notification.host:127.0.0.1}") String host,
                                        @Value("${services.notification.port:9087}") int port) {
-        return Rpc.channel(host, port);
+        return Rpc.channel(host, port, token);
     }
 
     @Bean(name = "assistantChannel", destroyMethod = "shutdown")
     ManagedChannel assistantChannel(@Value("${services.assistant.host:127.0.0.1}") String host,
                                     @Value("${services.assistant.port:9086}") int port) {
-        return Rpc.channel(host, port);
+        return Rpc.channel(host, port, token);
     }
 
     @Bean(name = "analyticsChannel", destroyMethod = "shutdown")
     ManagedChannel analyticsChannel(@Value("${services.analytics.host:127.0.0.1}") String host,
                                     @Value("${services.analytics.port:9089}") int port) {
-        return Rpc.channel(host, port);
+        return Rpc.channel(host, port, token);
     }
 
     @Bean
@@ -136,8 +143,11 @@ public class GrpcServiceClients {
     @Bean
     public Clients.PricingClient pricingClient(@Qualifier("pricingChannel") ManagedChannel pricingChannel) {
         PricingApiGrpc.PricingApiBlockingStub stub = PricingApiGrpc.newBlockingStub(pricingChannel);
-        return (hotelId, basePrice, occupancyRatio, checkIn, checkOut, guests) -> Rpc.call(() -> ProtoMaps.quote(
-                Rpc.deadline(stub).calculate(PriceRequest.newBuilder()
+        return new Clients.PricingClient() {
+            @Override
+            public Api.PriceQuote calculate(long hotelId, java.math.BigDecimal basePrice, java.math.BigDecimal occupancyRatio,
+                                            LocalDate checkIn, LocalDate checkOut, int guests) {
+                return Rpc.call(() -> ProtoMaps.quote(Rpc.deadline(stub).calculate(PriceRequest.newBuilder()
                         .setHotelId(hotelId)
                         .setBasePrice(basePrice.toPlainString())
                         .setOccupancyRatio(occupancyRatio.toPlainString())
@@ -145,6 +155,16 @@ public class GrpcServiceClients {
                         .setCheckOut(checkOut.toString())
                         .setGuests(guests)
                         .build())));
+            }
+
+            @Override
+            public void recordView(long hotelId, LocalDate viewDate) {
+                Rpc.call(() -> Rpc.deadline(stub).recordView(ViewRequest.newBuilder()
+                        .setHotelId(hotelId)
+                        .setViewDate(viewDate.toString())
+                        .build()).getValue());
+            }
+        };
     }
 
     @Bean

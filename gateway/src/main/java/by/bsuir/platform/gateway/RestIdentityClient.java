@@ -18,16 +18,22 @@ import java.util.Map;
 public class RestIdentityClient implements Clients.IdentityClient {
 
     private final RestClient http;
+    private final String internalToken;
     private final ObjectMapper json = new ObjectMapper();
 
-    public RestIdentityClient(@Value("${auth.service.url:http://127.0.0.1:8081}") String url) {
+    public RestIdentityClient(@Value("${auth.service.url:http://127.0.0.1:8081}") String url,
+                              @Value("${platform.internal.token}") String internalToken) {
         this.http = RestClient.builder().baseUrl(url).build();
+        this.internalToken = internalToken;
     }
 
     @Override
     public Api.UserView me(long userId) {
         try {
-            return http.get().uri("/auth/users/{id}", userId).retrieve().body(Api.UserView.class);
+            return http.get().uri("/auth/users/{id}", userId)
+                    .header("X-Internal-Token", internalToken)
+                    .retrieve()
+                    .body(Api.UserView.class);
         } catch (RestClientResponseException ex) {
             throw failure(ex);
         }

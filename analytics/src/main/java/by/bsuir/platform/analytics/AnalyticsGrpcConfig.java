@@ -14,8 +14,10 @@ class AnalyticsGrpcConfig {
     private static final Logger log = LoggerFactory.getLogger(AnalyticsGrpcConfig.class);
 
     @Bean(destroyMethod = "shutdown")
-    Server analyticsGrpcServer(AnalyticsService analytics, @Value("${grpc.server.port:9089}") int port) {
-        Server server = Rpc.start(port, new AnalyticsGrpcService(analytics));
+    Server analyticsGrpcServer(AnalyticsService analytics,
+                               @Value("${grpc.server.port:9089}") int port,
+                               @Value("${platform.internal.token}") String token) {
+        Server server = Rpc.start(port, new AnalyticsGrpcService(analytics), token);
         log.info("Analytics gRPC {}", server.getPort());
         return server;
     }

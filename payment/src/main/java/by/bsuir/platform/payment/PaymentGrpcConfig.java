@@ -14,8 +14,10 @@ class PaymentGrpcConfig {
     private static final Logger log = LoggerFactory.getLogger(PaymentGrpcConfig.class);
 
     @Bean(destroyMethod = "shutdown")
-    Server paymentGrpcServer(PaymentService payments, @Value("${grpc.server.port:9085}") int port) {
-        Server server = Rpc.start(port, new PaymentGrpcService(payments));
+    Server paymentGrpcServer(PaymentService payments,
+                             @Value("${grpc.server.port:9085}") int port,
+                             @Value("${platform.internal.token}") String token) {
+        Server server = Rpc.start(port, new PaymentGrpcService(payments), token);
         log.info("Payment gRPC {}", server.getPort());
         return server;
     }

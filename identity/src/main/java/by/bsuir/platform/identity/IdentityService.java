@@ -2,7 +2,6 @@ package by.bsuir.platform.identity;
 
 import by.bsuir.platform.contracts.Api;
 import by.bsuir.platform.contracts.Failures;
-import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -11,6 +10,7 @@ import org.springframework.context.annotation.DependsOn;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.UUID;
 
 // Основная логика авторизации: регистрация, вход, JWT и проверка сессии Redis.
@@ -31,10 +31,8 @@ public class IdentityService implements ApplicationRunner {
         this.sessions = sessions;
     }
 
-    /** Учебные пароли из data.sql при старте заменяются хешем BCrypt. */
-    @PostConstruct
-    void hashSeedPasswords() {
-        repository.hashPlainPasswords(passwords::encode);
+    public List<Long> staff() {
+        return repository.staffIds();
     }
 
     public Api.UserView me(long userId) {
@@ -68,13 +66,19 @@ public class IdentityService implements ApplicationRunner {
         return issue(row.id());
     }
 
-    /** Защищённый запрос: подпись JWT и наличие сессии в Redis. Без сессии токен не принимается. */
+    /** Защищённый запрос: подпись JWT и совпадение subject с пользователем, записанным в Redis. */
     public Api.UserView verify(String token) {
         var claims = tokens.parse(token).getPayload();
-        if (!sessions.active(claims.getId())) {
+        long userId;
+        try {
+            userId = Long.parseLong(claims.getSubject());
+        } catch (NumberFormatException ex) {
+            throw new Failures.UnauthorizedException("Нужна авторизация");
+        }
+        if (!sessions.active(claims.getId(), userId)) {
             throw new Failures.UnauthorizedException("Сессия не активна");
         }
-        return repository.find(Long.parseLong(claims.getSubject()));
+        return repository.find(userId);
     }
 
     /** Выход удаляет сессию. Тот же JWT после этого больше не проходит verify. */
@@ -91,6 +95,8 @@ public class IdentityService implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        repository.seedIfEmpty();
+        repository.hashPlainPasswords(passwords::encode);
         log.info("Identity: своя схема identity, пользователей {}", repository.countUsers());
     }
 }

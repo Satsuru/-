@@ -9,3 +9,7 @@ INSERT INTO identity.user_roles (id, user_id, role_code) VALUES
     (1, 1, 'GUEST'),
     (2, 2, 'WORKER'),
     (3, 3, 'ADMIN');
+
+INSERT INTO identity.id_seq (name, next_id) VALUES
+    ('user', 4),
+    ('role', 4);

@@ -20,8 +20,9 @@ public class Sessions {
         redis.opsForValue().set(key(jti), Long.toString(userId), TTL);
     }
 
-    public boolean active(String jti) {
-        return Boolean.TRUE.equals(redis.hasKey(key(jti)));
+    public boolean active(String jti, long userId) {
+        String stored = redis.opsForValue().get(key(jti));
+        return stored != null && stored.equals(Long.toString(userId));
     }
 
     public void delete(String jti) {

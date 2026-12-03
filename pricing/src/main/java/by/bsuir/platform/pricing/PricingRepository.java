@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Repository
@@ -53,6 +54,23 @@ class PricingRepository {
         int window = demand.isEmpty() ? 7 : demand.get(0)[0];
         int threshold = demand.isEmpty() ? Integer.MAX_VALUE : demand.get(0)[1];
         return new PriceMath.Rules(bands, season, weekday, window, threshold, demandMultiplier, views, included, extra);
+    }
+
+    int recordView(long hotelId, LocalDate day) {
+        List<Integer> views = jdbc.query(
+                "select views from pricing.hotel_view_stats where hotel_id = ? and view_date = ?",
+                (rs, n) -> rs.getInt("views"),
+                hotelId, day
+        );
+        if (views.isEmpty()) {
+            Long id = jdbc.queryForObject("select coalesce(max(id), 0) + 1 from pricing.hotel_view_stats", Long.class);
+            jdbc.update("insert into pricing.hotel_view_stats (id, hotel_id, view_date, views) values (?, ?, ?, 1)",
+                    id, hotelId, day);
+            return 1;
+        }
+        jdbc.update("update pricing.hotel_view_stats set views = views + 1 where hotel_id = ? and view_date = ?",
+                hotelId, day);
+        return views.get(0) + 1;
     }
 
     int countRules() {

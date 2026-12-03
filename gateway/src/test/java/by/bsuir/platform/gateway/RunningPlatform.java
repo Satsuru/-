@@ -56,23 +56,28 @@ final class RunningPlatform implements ApplicationContextInitializer<Configurabl
     private static void start() {
         stop();
         ensureKafka();
-
-        ConfigurableApplicationContext catalog = launch(CatalogApplication.class, "catalog");
-        ConfigurableApplicationContext pricing = launch(PricingApplication.class, "pricing");
-        ConfigurableApplicationContext payment = launch(PaymentApplication.class, "payment");
+        String runId = UUID.randomUUID().toString();
         String brokers = "--spring.kafka.bootstrap-servers=localhost:9092";
         String offset = "--spring.kafka.consumer.auto-offset-reset=latest";
-        String runId = UUID.randomUUID().toString();
+        ConfigurableApplicationContext identity = launch(IdentityApplication.class, "identity",
+                "--auth.jwt.secret=test-secret-key-must-be-32b-long!!",
+                "--identity.datasource.url=jdbc:h2:mem:identity-" + runId + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
+        int identityPort = ((WebServerApplicationContext) identity).getWebServer().getPort();
+        String identityUrl = "--auth.service.url=http://127.0.0.1:" + identityPort;
+        ConfigurableApplicationContext catalog = launch(CatalogApplication.class, "catalog",
+                "--cache.redis.enabled=true",
+                "--cache.key.prefix=" + runId);
+        ConfigurableApplicationContext pricing = launch(PricingApplication.class, "pricing");
+        ConfigurableApplicationContext payment = launch(PaymentApplication.class, "payment", brokers);
         ConfigurableApplicationContext notification = launch(NotificationApplication.class, "notification", brokers, offset,
                 "--spring.kafka.consumer.group-id=notification-" + runId);
         ConfigurableApplicationContext analytics = launch(AnalyticsApplication.class, "analytics", brokers, offset,
                 "--spring.kafka.consumer.group-id=analytics-" + runId);
-        ConfigurableApplicationContext assistant = launch(AssistantApplication.class, "assistant", brokers, offset);
+        ConfigurableApplicationContext assistant = launch(AssistantApplication.class, "assistant", brokers, offset, identityUrl);
         ConfigurableApplicationContext booking = launch(BookingApplication.class, "booking", brokers, offset,
                 "--services.catalog.port=" + port(catalog),
                 "--services.pricing.port=" + port(pricing),
                 "--services.payment.port=" + port(payment));
-        ConfigurableApplicationContext identity = launch(IdentityApplication.class, "identity");
         bookingJdbc = booking.getBean("bookingJdbc", JdbcTemplate.class);
 
         PORTS.clear();
@@ -146,6 +151,7 @@ final class RunningPlatform implements ApplicationContextInitializer<Configurabl
         args.add("--grpc.server.port=0");
         args.add("--spring.main.banner-mode=off");
         args.add("--logging.level.root=WARN");
+        args.add("--platform.internal.token=test-internal-token");
         args.addAll(List.of(extra));
         ConfigurableApplicationContext context = spring.run(args.toArray(String[]::new));
         APPS.add(context);

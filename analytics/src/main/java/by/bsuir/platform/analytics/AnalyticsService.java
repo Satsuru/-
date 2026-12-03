@@ -1,6 +1,7 @@
 package by.bsuir.platform.analytics;
 
 import by.bsuir.platform.contracts.Api;
+import by.bsuir.platform.contracts.BusEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -8,6 +9,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -42,6 +44,48 @@ public class AnalyticsService implements ApplicationRunner {
         double ratio = totalNights == 0 ? 0 : BigDecimal.valueOf(soldNights)
                 .divide(BigDecimal.valueOf(totalNights), 3, RoundingMode.HALF_UP).doubleValue();
         return new Api.OccupancyRevenueView(hotelId, ratio, revenue == null ? 0 : revenue.doubleValue(), from.toString(), to.toString());
+    }
+
+    @Transactional
+    public void accept(BusEvent event) {
+        if (event.eventId() != null && !claim(event.eventId())) {
+            log.info("Событие {} уже учтено", event.eventId());
+            return;
+        }
+        if (event.hotelId() == null) {
+            return;
+        }
+        BigDecimal amount = event.amount() == null ? BigDecimal.ZERO : new BigDecimal(event.amount());
+        LocalDate day = event.checkIn() == null ? LocalDate.now() : LocalDate.parse(event.checkIn());
+        switch (event.type()) {
+            case BusEvent.BOOKING_CREATED -> addSale(event.hotelId(), "CREATED", amount, day);
+            case BusEvent.BOOKING_PAID, BusEvent.PAYMENT_COMPLETED -> {
+                addSale(event.hotelId(), "PAID", amount, day);
+                analyticsNights(event);
+            }
+            case BusEvent.PAYMENT_FAILED -> addSale(event.hotelId(), "FAILED", amount, day);
+            case BusEvent.BOOKING_CANCELLED -> addSale(event.hotelId(), "CANCELLED", amount, day);
+            default -> log.warn("Неизвестное событие {}", event.type());
+        }
+    }
+
+    private void analyticsNights(BusEvent event) {
+        if (event.checkIn() == null || event.checkOut() == null || event.totalRooms() == null) {
+            return;
+        }
+        recordSoldNights(event.hotelId(), LocalDate.parse(event.checkIn()), LocalDate.parse(event.checkOut()), event.totalRooms());
+    }
+
+    private boolean claim(String eventId) {
+        Integer exists = jdbc.queryForObject(
+                "select count(*) from analytics.processed_events where event_id = ?",
+                Integer.class, eventId
+        );
+        if (exists != null && exists > 0) {
+            return false;
+        }
+        jdbc.update("insert into analytics.processed_events (event_id) values (?)", eventId);
+        return true;
     }
 
     public void addSale(long hotelId, String status, BigDecimal amount, LocalDate day) {

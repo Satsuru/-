@@ -165,6 +165,21 @@ message PaymentRequest {
   int64 user_id = 2;
   string amount = 3;
   string method = 4;
+  int64 hotel_id = 5;
+  string check_in = 6;
+  string check_out = 7;
+  int32 total_rooms = 8;
+}
+
+message PaymentResult {
+  int64 payment_id = 1;
+  string status = 2;
+  string event_id = 3;
+}
+
+message ViewRequest {
+  int64 hotel_id = 1;
+  string view_date = 2;
 }
 
 message NotificationView {
@@ -227,6 +242,7 @@ service CatalogApi {
 
 service PricingApi {
   rpc Calculate(PriceRequest) returns (PriceQuote);
+  rpc RecordView(ViewRequest) returns (Count);
 }
 
 service BookingApi {
@@ -240,7 +256,7 @@ service BookingApi {
 }
 
 service PaymentApi {
-  rpc Complete(PaymentRequest) returns (Empty);
+  rpc Complete(PaymentRequest) returns (PaymentResult);
 }
 
 service NotificationApi {

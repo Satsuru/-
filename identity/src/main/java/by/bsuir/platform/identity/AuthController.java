@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.List;
 import java.util.Map;
 
 // REST API сервиса авторизации. Основная логика находится в IdentityService.
@@ -49,7 +50,13 @@ public class AuthController {
         identity.logout(body.token());
     }
 
-    // Получение пользователя и его ролей
+    // Идентификаторы сотрудников. Вызов только с внутренним допуском.
+    @GetMapping("/staff")
+    public List<Long> staff() {
+        return identity.staff();
+    }
+
+    // Получение пользователя и его ролей. Вызов только с внутренним допуском.
     @GetMapping("/users/{id}")
     public Api.UserView user(@PathVariable long id) {
         return identity.me(id);

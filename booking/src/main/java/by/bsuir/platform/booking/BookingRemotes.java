@@ -37,11 +37,12 @@ public class BookingRemotes implements DisposableBean {
             @Value("${services.pricing.host:127.0.0.1}") String pricingHost,
             @Value("${services.pricing.port:9083}") int pricingPort,
             @Value("${services.payment.host:127.0.0.1}") String paymentHost,
-            @Value("${services.payment.port:9085}") int paymentPort
+            @Value("${services.payment.port:9085}") int paymentPort,
+            @Value("${platform.internal.token}") String token
     ) {
-        this.catalogChannel = Rpc.channel(catalogHost, catalogPort);
-        this.pricingChannel = Rpc.channel(pricingHost, pricingPort);
-        this.paymentChannel = Rpc.channel(paymentHost, paymentPort);
+        this.catalogChannel = Rpc.channel(catalogHost, catalogPort, token);
+        this.pricingChannel = Rpc.channel(pricingHost, pricingPort, token);
+        this.paymentChannel = Rpc.channel(paymentHost, paymentPort, token);
         this.catalog = CatalogApiGrpc.newBlockingStub(catalogChannel);
         this.pricing = PricingApiGrpc.newBlockingStub(pricingChannel);
         this.payment = PaymentApiGrpc.newBlockingStub(paymentChannel);
@@ -83,13 +84,18 @@ public class BookingRemotes implements DisposableBean {
         return Rpc.call(() -> Rpc.deadline(catalog).activeRooms(Id.newBuilder().setId(hotelId).build()).getValue());
     }
 
-    void pay(long bookingId, long userId, BigDecimal amount, String method) {
-        Rpc.call(() -> Rpc.deadline(payment).complete(PaymentRequest.newBuilder()
+    String pay(long bookingId, long userId, BigDecimal amount, String method,
+               long hotelId, String checkIn, String checkOut, int totalRooms) {
+        return Rpc.call(() -> Rpc.deadline(payment).complete(PaymentRequest.newBuilder()
                 .setBookingId(bookingId)
                 .setUserId(userId)
                 .setAmount(amount.toPlainString())
                 .setMethod(method)
-                .build()));
+                .setHotelId(hotelId)
+                .setCheckIn(checkIn)
+                .setCheckOut(checkOut)
+                .setTotalRooms(totalRooms)
+                .build()).getStatus());
     }
 
     private static RoomStayRequest stay(long roomId, LocalDate checkIn, LocalDate checkOut) {

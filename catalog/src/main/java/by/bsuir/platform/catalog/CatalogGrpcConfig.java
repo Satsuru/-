@@ -15,8 +15,10 @@ class CatalogGrpcConfig {
     private static final Logger log = LoggerFactory.getLogger(CatalogGrpcConfig.class);
 
     @Bean(destroyMethod = "shutdown")
-    Server catalogGrpcServer(CatalogService catalog, @Value("${grpc.server.port:9082}") int port) {
-        Server server = Rpc.start(port, new CatalogGrpcService(catalog));
+    Server catalogGrpcServer(CatalogService catalog,
+                              @Value("${grpc.server.port:9082}") int port,
+                              @Value("${platform.internal.token}") String token) {
+        Server server = Rpc.start(port, new CatalogGrpcService(catalog), token);
         log.info("Catalog gRPC {}", server.getPort());
         return server;
     }

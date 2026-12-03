@@ -24,3 +24,11 @@ CREATE TABLE booking.price_snapshots (
     guest_multiplier DECIMAL(8, 3) NOT NULL,
     calculated_price DECIMAL(12, 2) NOT NULL
 );
+
+CREATE TABLE booking.outbox (
+    id BIGINT PRIMARY KEY,
+    event_id VARCHAR(64) NOT NULL UNIQUE,
+    topic VARCHAR(80) NOT NULL,
+    payload VARCHAR(4000) NOT NULL,
+    sent BOOLEAN NOT NULL
+);

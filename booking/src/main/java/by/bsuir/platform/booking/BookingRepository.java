@@ -1,6 +1,7 @@
 package by.bsuir.platform.booking;
 
 import by.bsuir.platform.contracts.Api;
+import by.bsuir.platform.contracts.Failures;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -66,8 +67,8 @@ class BookingRepository {
         return !rows.isEmpty() && rows.get(0) != null && rows.get(0).toLocalDateTime().isBefore(now);
     }
 
-    List<Long> expireOverdue(LocalDateTime now) {
-        List<Long> ids = jdbc.query(
+    List<Long> overdue(LocalDateTime now) {
+        return jdbc.query(
                 """
                 select id from booking.bookings
                 where status = 'CREATED' and hold_until is not null and hold_until < ?
@@ -75,10 +76,18 @@ class BookingRepository {
                 (rs, n) -> rs.getLong("id"),
                 java.sql.Timestamp.valueOf(now)
         );
-        for (Long id : ids) {
-            setStatus(id, "CANCELLED");
+    }
+
+    long owner(long bookingId) {
+        List<Long> rows = jdbc.query(
+                "select user_id from booking.bookings where id = ?",
+                (rs, n) -> rs.getLong("user_id"),
+                bookingId
+        );
+        if (rows.isEmpty()) {
+            throw new Failures.NotFoundException("Бронь не найдена");
         }
-        return ids;
+        return rows.get(0);
     }
 
     Api.BookingStats stats(long userId) {

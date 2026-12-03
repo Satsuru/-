@@ -21,7 +21,10 @@ public class JwtTokens {
 
     private final SecretKey key;
 
-    public JwtTokens(@Value("${auth.jwt.secret:hotel-platform-lab-secret-key-32b}") String secret) {
+    public JwtTokens(@Value("${auth.jwt.secret}") String secret) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("Задайте JWT_SECRET длиной не меньше 32 байт");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 

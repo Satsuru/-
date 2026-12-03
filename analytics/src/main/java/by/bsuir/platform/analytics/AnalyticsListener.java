@@ -1,18 +1,13 @@
 package by.bsuir.platform.analytics;
 
 import by.bsuir.platform.contracts.BusEvent;
+import by.bsuir.platform.contracts.Topics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-
-import static by.bsuir.platform.contracts.Topics.BOOKING_CREATED;
-import static by.bsuir.platform.contracts.Topics.BOOKING_PAID;
-
-/** После оплаты дописывает факты продаж и занятых ночей. */
+/** После событий брони дописывает факты продаж и занятых ночей. */
 @Component
 class AnalyticsListener {
 
@@ -23,17 +18,19 @@ class AnalyticsListener {
         this.analytics = analytics;
     }
 
-    @KafkaListener(topics = {BOOKING_CREATED, BOOKING_PAID})
+    @KafkaListener(topics = {
+            Topics.BOOKING_CREATED,
+            Topics.BOOKING_PAID,
+            Topics.BOOKING_CANCELLED,
+            Topics.PAYMENT_FAILED
+    })
     public void onEvent(String payload) {
-        BusEvent event = BusEvent.parse(payload);
-        if (BusEvent.BOOKING_CREATED.equals(event.type())) {
-            analytics.addSale(event.hotelId(), "CREATED", new BigDecimal(event.amount()), LocalDate.parse(event.checkIn()));
-        } else if (BusEvent.BOOKING_PAID.equals(event.type())) {
-            LocalDate checkIn = LocalDate.parse(event.checkIn());
-            analytics.addSale(event.hotelId(), "PAID", new BigDecimal(event.amount()), checkIn);
-            analytics.recordSoldNights(event.hotelId(), checkIn, LocalDate.parse(event.checkOut()), event.totalRooms());
-        } else {
-            log.warn("Неизвестное событие {}", event.type());
+        try {
+            BusEvent event = BusEvent.parse(payload);
+            log.info("Analytics получил {} {}", event.type(), event.eventId());
+            analytics.accept(event);
+        } catch (IllegalArgumentException ex) {
+            log.warn("Сообщение Kafka пропущено: {}", ex.toString());
         }
     }
 }

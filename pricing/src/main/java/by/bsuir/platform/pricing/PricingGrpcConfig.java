@@ -14,8 +14,10 @@ class PricingGrpcConfig {
     private static final Logger log = LoggerFactory.getLogger(PricingGrpcConfig.class);
 
     @Bean(destroyMethod = "shutdown")
-    Server pricingGrpcServer(PricingService pricing, @Value("${grpc.server.port:9083}") int port) {
-        Server server = Rpc.start(port, new PricingGrpcService(pricing));
+    Server pricingGrpcServer(PricingService pricing,
+                              @Value("${grpc.server.port:9083}") int port,
+                              @Value("${platform.internal.token}") String token) {
+        Server server = Rpc.start(port, new PricingGrpcService(pricing), token);
         log.info("Pricing gRPC {}", server.getPort());
         return server;
     }

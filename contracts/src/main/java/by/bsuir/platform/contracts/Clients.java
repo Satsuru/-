@@ -53,6 +53,8 @@ public final class Clients {
                 LocalDate checkOut,
                 int guests
         );
+
+        void recordView(long hotelId, LocalDate viewDate);
     }
 
     public interface BookingClient {

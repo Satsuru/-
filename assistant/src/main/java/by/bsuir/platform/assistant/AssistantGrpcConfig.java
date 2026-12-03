@@ -14,8 +14,10 @@ class AssistantGrpcConfig {
     private static final Logger log = LoggerFactory.getLogger(AssistantGrpcConfig.class);
 
     @Bean(destroyMethod = "shutdown")
-    Server assistantGrpcServer(AssistantService assistant, @Value("${grpc.server.port:9086}") int port) {
-        Server server = Rpc.start(port, new AssistantGrpcService(assistant));
+    Server assistantGrpcServer(AssistantService assistant,
+                               @Value("${grpc.server.port:9086}") int port,
+                               @Value("${platform.internal.token}") String token) {
+        Server server = Rpc.start(port, new AssistantGrpcService(assistant), token);
         log.info("Assistant gRPC {}", server.getPort());
         return server;
     }

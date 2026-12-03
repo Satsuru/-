@@ -1,6 +1,7 @@
 package by.bsuir.platform.notification;
 
 import by.bsuir.platform.contracts.Api;
+import by.bsuir.platform.contracts.BusEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -8,6 +9,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -28,6 +30,42 @@ public class NotificationService implements ApplicationRunner {
                         rs.getString("status"), rs.getTimestamp("created_at").toInstant().toString()),
                 userId
         );
+    }
+
+    @Transactional
+    public void accept(BusEvent event) {
+        if (event.eventId() != null && !claim(event.eventId())) {
+            log.info("Уведомление {} уже записано", event.eventId());
+            return;
+        }
+        if (event.userId() == null) {
+            return;
+        }
+        switch (event.type()) {
+            case BusEvent.BOOKING_CREATED -> add(event.userId(), "BOOKING_CREATED",
+                    "Бронь " + event.bookingId() + " создана, номер удерживается до оплаты");
+            case BusEvent.BOOKING_PAID, BusEvent.PAYMENT_COMPLETED -> add(event.userId(), "PAYMENT_COMPLETED",
+                    "Бронь " + event.bookingId() + " оплачена");
+            case BusEvent.PAYMENT_FAILED -> add(event.userId(), "PAYMENT_FAILED",
+                    "Оплата брони " + event.bookingId() + " не прошла");
+            case BusEvent.BOOKING_CANCELLED -> add(event.userId(), "BOOKING_CANCELLED",
+                    "Бронь " + event.bookingId() + " отменена, номер снова свободен");
+            case BusEvent.ASSISTANT_ESCALATED -> add(event.userId(), "ASSISTANT_ESCALATED",
+                    "Гость ждёт сотрудника, диалог " + event.dialogId());
+            default -> log.warn("Неизвестное событие {}", event.type());
+        }
+    }
+
+    private boolean claim(String eventId) {
+        Integer exists = jdbc.queryForObject(
+                "select count(*) from notification.processed_events where event_id = ?",
+                Integer.class, eventId
+        );
+        if (exists != null && exists > 0) {
+            return false;
+        }
+        jdbc.update("insert into notification.processed_events (event_id) values (?)", eventId);
+        return true;
     }
 
     public void add(long userId, String kind, String body) {

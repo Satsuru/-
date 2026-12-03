@@ -3,8 +3,11 @@ package by.bsuir.platform.identity;
 import by.bsuir.platform.contracts.Api;
 import by.bsuir.platform.contracts.Failures;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -70,14 +73,39 @@ class IdentityRepository {
         return count != null && count > 0;
     }
 
-    long insertUser(String email, String password, String fullName, String phone) {
-        Long id = jdbc.queryForObject("select coalesce(max(id), 0) + 1 from identity.users", Long.class);
+    @Transactional
+    public long insertUser(String email, String password, String fullName, String phone) {
+        long id = nextId("user");
         jdbc.update("insert into identity.users (id, email, password_hash, full_name, phone, active) values (?, ?, ?, ?, ?, true)",
                 id, email, password, fullName, phone);
-        Long roleId = jdbc.queryForObject("select coalesce(max(id), 0) + 1 from identity.user_roles", Long.class);
         // Новый пользователь всегда гость. Роль сотрудника и администратора регистрация не выдаёт.
-        jdbc.update("insert into identity.user_roles (id, user_id, role_code) values (?, ?, 'GUEST')", roleId, id);
+        jdbc.update("insert into identity.user_roles (id, user_id, role_code) values (?, ?, 'GUEST')", nextId("role"), id);
         return id;
+    }
+
+    List<Long> staffIds() {
+        return jdbc.query(
+                "select user_id from identity.user_roles where role_code = 'WORKER' order by user_id",
+                (rs, n) -> rs.getLong("user_id")
+        );
+    }
+
+    void seedIfEmpty() {
+        if (countUsers() > 0) {
+            return;
+        }
+        ResourceDatabasePopulator populator = new ResourceDatabasePopulator();
+        populator.addScript(new ClassPathResource("db/identity-data.sql"));
+        populator.execute(jdbc.getDataSource());
+    }
+
+    private long nextId(String name) {
+        int updated = jdbc.update("update identity.id_seq set next_id = next_id + 1 where name = ?", name);
+        if (updated == 0) {
+            throw new IllegalStateException("Нет счётчика " + name);
+        }
+        Long id = jdbc.queryForObject("select next_id - 1 from identity.id_seq where name = ?", Long.class, name);
+        return id == null ? 1 : id;
     }
 
     int countUsers() {

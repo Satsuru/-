@@ -6,13 +6,14 @@ import by.bsuir.platform.contracts.Failures;
 import by.bsuir.platform.contracts.Topics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.util.List;
 
@@ -21,12 +22,18 @@ public class AssistantService implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
     private final JdbcTemplate jdbc;
-    private final ObjectProvider<KafkaTemplate<String, String>> kafka;
+    private final AssistantOutbox outbox;
+    private final RestClient identity;
+    private final String internalToken;
 
     public AssistantService(@Qualifier("assistantJdbc") JdbcTemplate jdbc,
-                            ObjectProvider<KafkaTemplate<String, String>> kafka) {
+                            AssistantOutbox outbox,
+                            @Value("${auth.service.url:http://127.0.0.1:8081}") String identityUrl,
+                            @Value("${platform.internal.token}") String internalToken) {
         this.jdbc = jdbc;
-        this.kafka = kafka;
+        this.outbox = outbox;
+        this.identity = RestClient.builder().baseUrl(identityUrl).build();
+        this.internalToken = internalToken;
     }
 
     public Api.DialogView ask(long userId, Long dialogId, String guestText, String answer, boolean escalated) {
@@ -58,12 +65,31 @@ public class AssistantService implements ApplicationRunner {
     }
 
     private void publishEscalation(long dialogId) {
-        KafkaTemplate<String, String> template = kafka.getIfAvailable();
-        if (template == null) {
+        List<Long> staff = staffIds();
+        if (staff.isEmpty()) {
+            log.warn("Эскалация диалога {} не отправлена: сотрудники не найдены", dialogId);
             return;
         }
-        BusEvent event = new BusEvent(BusEvent.ASSISTANT_ESCALATED, null, 2L, null, null, null, null, null, dialogId);
-        template.send(Topics.ASSISTANT_ESCALATED, Long.toString(dialogId), event.json());
+        for (Long workerId : staff) {
+            outbox.enqueue(Topics.ASSISTANT_ESCALATED, BusEvent.of(
+                    BusEvent.ASSISTANT_ESCALATED, null, workerId, null, null, null, null, null, dialogId
+            ));
+        }
+        outbox.flush();
+        log.info("Эскалация диалога {} отправлена сотрудникам {}", dialogId, staff);
+    }
+
+    private List<Long> staffIds() {
+        try {
+            Long[] ids = identity.get().uri("/auth/staff")
+                    .header("X-Internal-Token", internalToken)
+                    .retrieve()
+                    .body(Long[].class);
+            return ids == null ? List.of() : List.of(ids);
+        } catch (RestClientException ex) {
+            log.warn("Список сотрудников недоступен: {}", ex.toString());
+            return List.of();
+        }
     }
 
     private Api.DialogView load(long id) {

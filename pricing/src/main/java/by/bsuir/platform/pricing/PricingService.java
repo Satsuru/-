@@ -26,6 +26,12 @@ public class PricingService implements ApplicationRunner {
         return PriceMath.quote(basePrice, occupancyRatio, checkIn, checkOut, guests, repository.rules(hotelId));
     }
 
+    public int recordView(long hotelId, LocalDate day) {
+        int views = repository.recordView(hotelId, day);
+        log.info("Просмотр отеля {} на {} теперь {}", hotelId, day, views);
+        return views;
+    }
+
     @Override
     public void run(ApplicationArguments args) {
         log.info("Pricing: своя схема pricing, правил загрузки {}", repository.countRules());

@@ -14,8 +14,10 @@ class BookingGrpcConfig {
     private static final Logger log = LoggerFactory.getLogger(BookingGrpcConfig.class);
 
     @Bean(destroyMethod = "shutdown")
-    Server bookingGrpcServer(BookingService bookings, BookingFlow flow, @Value("${grpc.server.port:9084}") int port) {
-        Server server = Rpc.start(port, new BookingGrpcService(bookings, flow));
+    Server bookingGrpcServer(BookingService bookings, BookingFlow flow,
+                             @Value("${grpc.server.port:9084}") int port,
+                             @Value("${platform.internal.token}") String token) {
+        Server server = Rpc.start(port, new BookingGrpcService(bookings, flow), token);
         log.info("Booking gRPC {}", server.getPort());
         return server;
     }

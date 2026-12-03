@@ -15,6 +15,11 @@ CREATE TABLE identity.user_roles (
     role_code VARCHAR(40) NOT NULL
 );
 
+CREATE TABLE identity.id_seq (
+    name VARCHAR(40) PRIMARY KEY,
+    next_id BIGINT NOT NULL
+);
+
 CREATE TABLE identity.access_tokens (
     token VARCHAR(80) PRIMARY KEY,
     user_id BIGINT NOT NULL

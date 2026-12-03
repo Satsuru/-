@@ -15,3 +15,7 @@ CREATE TABLE analytics.occupancy_facts (
     sold_nights INT NOT NULL,
     total_nights INT NOT NULL
 );
+
+CREATE TABLE analytics.processed_events (
+    event_id VARCHAR(64) PRIMARY KEY
+);

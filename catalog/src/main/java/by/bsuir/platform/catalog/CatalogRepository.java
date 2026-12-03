@@ -5,6 +5,7 @@ import by.bsuir.platform.contracts.Failures;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -79,7 +80,8 @@ class CatalogRepository {
         return blocked == null || blocked == 0;
     }
 
-    void hold(long roomId, LocalDate checkIn, LocalDate checkOut, long bookingId) {
+    @Transactional
+    public void hold(long roomId, LocalDate checkIn, LocalDate checkOut, long bookingId) {
         if (!isFree(roomId, checkIn, checkOut)) {
             throw new Failures.BadRequestException("Номер занят на эти даты");
         }

@@ -4,17 +4,22 @@ import by.bsuir.platform.contracts.Api;
 import by.bsuir.platform.contracts.Clients;
 import by.bsuir.platform.contracts.Dates;
 import by.bsuir.platform.contracts.Failures;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 // Сервисный слой Gateway: проверяет доступ и вызывает внутренние сервисы.
 @Service
 public class PlatformApi {
 
+    private static final Logger log = LoggerFactory.getLogger(PlatformApi.class);
     private final Clients.IdentityClient identity;
     private final Clients.CatalogClient catalog;
     private final Clients.PricingClient pricing;
@@ -63,8 +68,16 @@ public class PlatformApi {
         if (input.city() == null || input.city().isBlank()) {
             throw new Failures.BadRequestException("Укажите город");
         }
+        List<Api.RoomCard> rooms = catalog.search(input.city().trim(), stay.checkIn(), stay.checkOut(), stay.guests(), input.minStars());
+        Set<Long> hotels = new LinkedHashSet<>();
+        for (Api.RoomCard room : rooms) {
+            hotels.add(room.hotelId());
+        }
+        for (Long hotelId : hotels) {
+            rememberView(hotelId);
+        }
         List<Api.RoomOfferView> offers = new ArrayList<>();
-        for (Api.RoomCard room : catalog.search(input.city().trim(), stay.checkIn(), stay.checkOut(), stay.guests(), input.minStars())) {
+        for (Api.RoomCard room : rooms) {
             offers.add(offer(room, stay));
         }
         Comparator<Api.RoomOfferView> order = Comparator.comparing(Api.RoomOfferView::nightlyPrice);
@@ -101,6 +114,7 @@ public class PlatformApi {
         // Без действующей сессии выход недоступен.
         CurrentUser.require();
         identity.logout(CurrentUser.token());
+        CurrentUser.clear();
         return true;
     }
 
@@ -192,6 +206,14 @@ public class PlatformApi {
 
     private void sweep() {
         booking.sweep();
+    }
+
+    private void rememberView(long hotelId) {
+        try {
+            pricing.recordView(hotelId, LocalDate.now());
+        } catch (RuntimeException ex) {
+            log.warn("Просмотр отеля {} не записан: {}", hotelId, ex.getMessage());
+        }
     }
 
     private Api.RoomOfferView offer(Api.RoomCard room, Stay stay) {

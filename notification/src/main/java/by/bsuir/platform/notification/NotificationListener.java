@@ -22,20 +22,16 @@ class NotificationListener {
             Topics.BOOKING_CREATED,
             Topics.BOOKING_PAID,
             Topics.BOOKING_CANCELLED,
+            Topics.PAYMENT_FAILED,
             Topics.ASSISTANT_ESCALATED
     })
     public void onEvent(String payload) {
-        BusEvent event = BusEvent.parse(payload);
-        switch (event.type()) {
-            case BusEvent.BOOKING_CREATED -> notifications.add(event.userId(), "BOOKING_CREATED",
-                    "Бронь " + event.bookingId() + " создана, номер удерживается до оплаты");
-            case BusEvent.BOOKING_PAID -> notifications.add(event.userId(), "PAYMENT_COMPLETED",
-                    "Бронь " + event.bookingId() + " оплачена");
-            case BusEvent.BOOKING_CANCELLED -> notifications.add(event.userId(), "BOOKING_CANCELLED",
-                    "Бронь " + event.bookingId() + " отменена, номер снова свободен");
-            case BusEvent.ASSISTANT_ESCALATED -> notifications.add(event.userId(), "ASSISTANT_ESCALATED",
-                    "Гость ждёт сотрудника, диалог " + event.dialogId());
-            default -> log.warn("Неизвестное событие {}", event.type());
+        try {
+            BusEvent event = BusEvent.parse(payload);
+            log.info("Notification получил {} {}", event.type(), event.eventId());
+            notifications.accept(event);
+        } catch (IllegalArgumentException ex) {
+            log.warn("Сообщение Kafka пропущено: {}", ex.toString());
         }
     }
 }
